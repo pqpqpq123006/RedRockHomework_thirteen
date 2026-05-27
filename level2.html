@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>手写 useState 原理测试</title>
+</head>
+
+<body>
+
+    <!-- ========== 测试1：多个 useState 共存 ========== -->
+    <h2>测试1：多个 useState 共存</h2>
+    <p>
+        用户名：<span id="user">-</span> |
+        登录状态：<span id="login">-</span> |
+        点击次数：<span id="times">-</span>
+    </p>
+    <button onclick="actions.toggleLogin()">切换登录状态</button>
+    <button onclick="actions.changeUser()">切换用户</button>
+    <button onclick="actions.addClick()">点击+1</button>
+
+    <hr>
+
+    <!-- ========== 测试2：Todo List ========== -->
+    <h2>测试2：Todo List（数组状态管理）</h2>
+    <input type="text" id="todoInput" placeholder="输入待办事项，按回车或点击添加">
+    <button onclick="actions.addTodo()">添加</button>
+    <div id="todoList"></div>
+
+    <hr>
+    <pre id="debug"></pre>
+
+    <!-- 引入手写 useState -->
+    <script src="level2.js"></script>
+
+    <script>
+        /*
+         * useState 核心原理说明：
+         * 
+         *  为什么用数组存储状态？
+         *    - 每次组件渲染，useState 按调用顺序执行
+         *    - 数组的索引就是状态的"身份证"
+         *    - 第1个 useState → state[0]
+         *    - 第2个 useState → state[1]
+         *    - 以此类推...
+         * 
+         *  闭包的作用
+         *    - setState 函数通过闭包记住了 curidx
+         *    - 即使延迟调用，也能修改正确的状态
+         */
+
+        // 渲染次数统计，用于观察重新渲染
+        let renderCount = 0
+
+        /**
+         * render 函数 - 模拟 React 重新渲染
+         * 每次渲染前重置 idx，让 useState 从头开始匹配状态
+         */
+        function render() {
+            // 重置索引，确保每次渲染都能按顺序找到状态
+            idx = 0
+            renderCount++
+            console.log(`第 ${renderCount} 次渲染`)
+
+            // 执行组件函数，获取操作函数
+            const result = MyComponent()
+
+            // 更新原理展示区域
+            showDebug()
+
+            return result
+        }
+
+        /**
+         * MyComponent - 模拟 React 函数组件
+         * 在这里调用 useState，测试多状态管理
+         */
+        function MyComponent() {
+
+            // ===== 第1个 useState：用户名 =====
+            // 第一次渲染：state[0] = 'Guest'
+            // 后续渲染：直接返回 state[0] 的当前值
+            const [username, setUsername] = MyUseState('Guest')
+
+            // ===== 第2个 useState：登录状态 =====
+            // 第一次渲染：state[1] = false
+            // 注意：idx 在 MyUseState 内部已经自增了
+            const [isLogin, setIsLogin] = MyUseState(false)
+
+            // ===== 第3个 useState：点击计数 =====
+            // 第一次渲染：state[2] = 0
+            const [clickCount, setClickCount] = MyUseState(0)
+
+            // ===== 第4个 useState：Todo 列表 =====
+            // 第一次渲染：state[3] = 初始数组
+            const [todos, setTodos] = MyUseState([
+                { id: 1, text: '学习 useState 原理', done: false },
+                { id: 2, text: '手写实现', done: true }
+            ])
+
+            // ----- 更新 DOM：测试2区域 -----
+            document.getElementById('user').textContent = username
+            document.getElementById('login').textContent = isLogin ? '已登录' : '未登录'
+            document.getElementById('times').textContent = clickCount
+
+            // ----- 更新 DOM：测试3区域（Todo列表）-----
+            renderTodoList(todos)
+
+            // ----- 返回操作函数，供按钮点击调用 -----
+            return {
+                // 测试2的操作
+                toggleLogin: () => {
+                    // 修改登录状态，触发重新渲染
+                    setIsLogin(!isLogin)
+                },
+                changeUser: () => {
+                    // 切换用户名
+                    setUsername(username === 'Guest' ? 'Admin' : 'Guest')
+                },
+                addClick: () => {
+                    // 点击次数+1
+                    setClickCount(clickCount + 1)
+                },
+
+                // 测试3的操作（Todo）
+                addTodo: () => {
+                    const input = document.getElementById('todoInput')
+                    const text = input.value.trim()
+                    if (!text) return
+
+                    // 创建新任务，使用展开运算符复制原数组
+                    // 不能直接 push，必须返回新数组才能触发更新
+                    const newTodo = { id: Date.now(), text: text, done: false }
+                    setTodos([...todos, newTodo])
+
+                    input.value = ''
+                },
+                toggleTodo: (id) => {
+                    // 切换完成状态：map 遍历，找到对应 id 的项修改
+                    setTodos(todos.map(todo =>
+                        todo.id === id ? { ...todo, done: !todo.done } : todo
+                    ))
+                },
+                deleteTodo: (id) => {
+                    // 删除：filter 过滤掉对应 id 的项
+                    setTodos(todos.filter(todo => todo.id !== id))
+                }
+            }
+        }
+
+        /**
+         * 渲染 Todo 列表到页面
+         * @param {Array} todos - 任务数组
+         */
+        function renderTodoList(todos) {
+            const container = document.getElementById('todoList')
+
+            if (todos.length === 0) {
+                container.innerHTML = '<p>暂无任务</p>'
+                return
+            }
+
+            // 用 map 生成 HTML 字符串
+            const html = todos.map(todo => {
+                // 根据完成状态添加样式
+                const style = todo.done ? 'text-decoration: line-through; color: gray;' : ''
+
+                return `
+            <div style="margin: 5px 0;">
+                <input type="checkbox" 
+                       ${todo.done ? 'checked' : ''} 
+                       onchange="actions.toggleTodo(${todo.id})">
+                <span style="${style}">${todo.text}</span>
+                <button onclick="actions.deleteTodo(${todo.id})">删除</button>
+            </div>
+        `
+            }).join('')
+
+            container.innerHTML = html
+        }
+
+        /**
+         * 显示内部状态，帮助理解原理
+         */
+        function showDebug() {
+            const debugEl = document.getElementById('debug')
+
+            debugEl.textContent = `
+【useState 内部原理】
+
+// 1. 状态存储数组（所有 useState 的值都存在这里）
+const state = ${JSON.stringify(state, null, 2)}
+
+// 2. 当前索引（每次 useState 调用后自增）
+let idx = ${idx}
+
+// 3. 渲染统计
+renderCount = ${renderCount}
+    `
+        }
+
+        // 回车键添加 Todo
+        document.getElementById('todoInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') actions.addTodo()
+        })
+
+        // 启动应用：第一次渲染
+        let actions = render()
+    </script>
+
+</body>
+
+</html>

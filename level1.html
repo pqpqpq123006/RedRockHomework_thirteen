@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ref 响应式验证</title>
+</head>
+
+<body>
+    <div class="test1-sec">
+        <h3>ref响应验证</h3>
+        <div id="test1-result" class="result">等待测试...</div>
+        <button onclick="addOne()">+1</button>
+    </div>
+
+    <div class="test2-sec">
+        <h3>reactive响应验证</h3>
+        <div id="test2-result" class="result">等待测试...</div>
+        <button onclick="updateUser()">修改用户信息</button>
+    </div>
+
+    <div class="test3-sec">
+        <h3>依赖收集</h3>
+        <div id="test3-result" class="result">等待测试...</div>
+        <button onclick="updateA()">修改 A</button>
+        <button onclick="updateB()">修改 B</button>
+    </div>
+
+    <script src="level1.js"></script>
+    <script>
+
+
+        // 测试ref响应验证
+        const countRef = MyRef(0)
+        let effectRunCount = 0
+        // 监听countRef变化，更新结果
+        watchEffect(() => {
+            effectRunCount++
+            document.getElementById('test1-result').innerHTML = `
+            当前计数：${countRef.value}
+            依赖收集次数（副作用执行次数）：${effectRunCount}
+           `
+        })
+        function addOne() {
+            countRef.value++
+        }
+
+
+        // 验证reactive响应验证
+        const user = MyReactive({
+            name: '张三',
+            age: 18
+        })
+        // 监听user变化，更新结果
+        watchEffect(() => {
+            effectRunCount++
+            document.getElementById('test2-result').innerHTML = `
+            用户名：${user.name}
+            年龄：${user.age}
+            依赖收集次数（副作用执行次数）：${effectRunCount}
+           `
+        })
+        function updateUser() {
+            user.name = prompt('请输入用户名')
+            user.age = prompt('请输入年龄')
+            user.age += 1
+        }
+
+
+        // 验证依赖收集
+        const a = MyRef(10)
+        const b = MyRef(20)
+        watchEffect(() => {
+            effectRunCount++
+            document.getElementById('test3-result').innerHTML = `
+            a+b=${a.value + b.value}
+            依赖收集次数（副作用执行次数）：${effectRunCount}
+           `
+        })
+        function updateA() {
+            a.value += 10
+        }
+        function updateB() {
+            b.value += 30
+        }
+
+    </script>
+</body>
+
+</html>
